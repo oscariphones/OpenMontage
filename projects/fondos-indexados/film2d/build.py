@@ -5,7 +5,10 @@
    (per-project override) are copied into each part, downscaled if huge (render RAM), and listed in ilus.js for the engine.
    MEDIA_V1 (FABRICA_4): photos / muted clips from projects/<p>/assets/media/ named in spec.js (sc.mode "ventana" media, sc.pops) are copied
    into each part (photos downscaled to 1280 px, clips re-encoded H.264 960 px wide without audio + first / last frame JPG), listed in media.js,
-   and every clip occurrence gets a static <video> tag at the composition root (timing from film2d/media_plan.js, evaluated with node)."""
+   and every clip occurrence gets a static <video> tag at the composition root (timing from film2d/media_plan.js, evaluated with node).
+   MEDIA_V2 (FABRICA_4.1): each medium carries its credit from assets/media/CREDITOS.json (scripts/buscar_medios.py), media missing on disk
+   are resolved the same way as the engine (sc.alt / pop dropped), and hyperframes/pops_off.json (pops the factory removed after a
+   collision in audit_dyn) is passed to the engine as window.POPS_OFF."""
 import json, re, shutil, struct, subprocess, sys
 from pathlib import Path
 
@@ -55,6 +58,8 @@ used = set(re.findall(r'"([A-Za-z0-9_\-]+)"', (H / "spec.js").read_text(encoding
 MED_DIR = PROJ / "assets/media"; MED_MAX = 1280
 med = {f.stem: f for f in sorted(MED_DIR.glob("*")) if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp", ".mp4")} if MED_DIR.exists() else {}
 med_used = set(re.findall(r'"([A-Za-z0-9_\-]+)"', (H / "spec.js").read_text(encoding="utf-8"))) & set(med)
+_cf = MED_DIR / "CREDITOS.json"; CRED = json.loads(_cf.read_text(encoding="utf-8")) if _cf.exists() else {}
+_po = HF / "pops_off.json"; POPS_OFF = json.loads(_po.read_text(encoding="utf-8")) if _po.exists() else []
 def probe(f):
     r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration", "-of", "json", str(f)], capture_output=True, text=True)
     j = json.loads(r.stdout); st = j["streams"][0]; return int(st["width"]), int(st["height"]), float(j.get("format", {}).get("duration") or 0)
@@ -75,14 +80,18 @@ def media_part(d):
             k = min(1.0, MED_MAX / max(w, h)); w2, h2 = round(w * k), round(h * k); dst = ad / f"{nm}.jpg"
             ff("-i", f, "-vf", f"scale={w2}:{h2}:flags=lanczos", "-q:v", "3", dst)
             md[nm] = {"src": f"assets/media/{nm}.jpg", "w": w2, "h": h2, "video": False}
-    (d / "media.js").write_text("window.MEDIA=" + json.dumps(md, ensure_ascii=False) + ";", encoding="utf-8")
+    for nm, m in md.items():
+        c = CRED.get(nm)
+        if c: m["cred"] = c["autor"] if c.get("fuente") == "oficial" else f'{"Video" if m["video"] else "Foto"}: {c.get("autor") or "autor"} / {c["fuente"]}'
+    (d / "media.js").write_text("window.MEDIA=" + json.dumps(md, ensure_ascii=False) + ";\nwindow.POPS_OFF=" + json.dumps(POPS_OFF) + ";", encoding="utf-8")
     return md
 PLAN_JS = r"""global.window=global;window.KIT={C:{grey:'#9aa',orange:'#f80',red:'#f55',green:'#3d9',faint:'#555',cold:'#7cf',ink:'#fff'}};
 const fs=require('fs');const a=JSON.parse(fs.readFileSync(0,'utf8'));window.SENT=a.sent;window.MEDIA=a.media;require(a.spec);require(a.plan);
-process.stdout.write(JSON.stringify(window.MEDIA_PLAN.plan(window.SCENES,window.MEDIA,a.a,a.b).filter(o=>o.v0!=null).map(o=>({key:o.key,src:o.md.src,v0:o.v0,v1:o.v1}))));"""
+const SC=window.MEDIA_PLAN.resolve(window.SCENES,s=>!!window.MEDIA[s]);
+process.stdout.write(JSON.stringify(window.MEDIA_PLAN.plan(SC,window.MEDIA,a.a,a.b,a.off).filter(o=>o.v0!=null).map(o=>({key:o.key,src:o.md.src,v0:o.v0,v1:o.v1}))));"""
 def videos_html(md, a, b):
     if not any(m.get("video") for m in md.values()): return ""
-    arg = {"sent": [[round(s["start"], 3), round(s["end"], 3)] for s in SENT], "media": md, "spec": str(H / "spec.js"), "plan": str(H / "media_plan.js"), "a": a, "b": b}
+    arg = {"sent": [[round(s["start"], 3), round(s["end"], 3)] for s in SENT], "media": md, "spec": str(H / "spec.js"), "plan": str(H / "media_plan.js"), "a": a, "b": b, "off": POPS_OFF}
     r = subprocess.run(["node", "-e", PLAN_JS], input=json.dumps(arg), capture_output=True, text=True, encoding="utf-8")
     if r.returncode: sys.exit("media_plan.js fallo: " + r.stderr)
     tags = [f'<video id="{v["key"]}" class="ig-vid" src="{v["src"]}" muted playsinline preload="auto" data-start="{v["v0"] - a:.3f}" data-duration="{v["v1"] - v["v0"]:.3f}" data-media-start="0" data-track-index="{3 + i}"></video>'

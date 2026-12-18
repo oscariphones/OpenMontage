@@ -1,4 +1,6 @@
-/* FABRICA_4: floating media windows (sc.mode = "ventana" full-stage window, sc.pops = small corner windows) with a photo or a muted clip,
+/* FABRICA_4.1: support windows fully automatic: missing media -> sc.alt scene / pop dropped (media_plan resolve), corner pops placed
+ *   in a free corner (or dropped), cap defaults to the stored credit, POPS_OFF = pops the factory removed after a collision.
+ * FABRICA_4: floating media windows (sc.mode = "ventana" full-stage window, sc.pops = small corner windows) with a photo or a muted clip,
  *   drawn on the #pops root overlay outside the camera; timing from film2d/media_plan.js, <video> tags written by build.py.
  * FABRICA_3.1 (punch text never cropped by a loose punch-in) FABRICA_3 (retention): scenes alternate 4 visual formats. sc.mode = "graph" | "breakdown" | "maze" draws a full-stage animated
  *   graphic (film2d/modes.js) with an optional small Stickman cameo (sc.cameo = { pos: "left"|"right", poses: [[t, pose], ...] });
@@ -146,10 +148,10 @@
     sceneTiming(el, sc);
   }
 
-  E.scene = function (sc) {
+  E.scene = function (sc, si) {
     if (!(sc.a >= PA - 1e-6 && sc.b <= PB + 1e-6)) return;
     E.cur = sc;
-    if (sc.mode && sc.mode !== "stick") { modeScene(sc); return; }
+    if (sc.mode && sc.mode !== "stick") { E.occ[si] = "full"; modeScene(sc); return; }
     var lay = sc.L || "cg";
     // Stick-Action: the Stickman alone ("c") always shares the screen with a giant punch text, on the side opposite to where he walks
     if (sc.punch && lay === "c") lay = (sc.punch.side || ((sc.exit || sc.enter) === "right" ? "left" : "right")) === "left" ? "pc" : "cp";
@@ -227,6 +229,7 @@
     gfxCells.forEach(fit);
     var punchR = null;
     if (punchCell && sc.punch && root.MODES && root.MODES.punch) { root.MODES.punch(punchCell, sc, { tl: tl, T: T, C: C }); var pk = fit(punchCell) * 0.88; punchCell.style.setProperty("--k", pk.toFixed(3)); punchR = rel(punchCell.firstChild); punchR.noCrop = true; }   // 12 % headroom: stamp-in + slow push stay inside the cell
+    E.occ[si] = punchR ? "full" : occupancy(el, charCell ? svg : null);   // FABRICA_4.1: measured on the final layout, before rows collapse
     var t0 = T(sc.a), t1 = T(sc.b), last = sc.b >= PB - 1e-3;
     var audit = G.audit(el); audit.scene = sc.id || sc.a; E.audit.push(audit);   // measured on the final (fully grown) layout
     wins.forEach(function (w) {
@@ -408,7 +411,8 @@
     var fr = document.createElement("div"); fr.className = "ig-pop " + o.kind; fr.dataset.key = o.key;
     fr.style.cssText = "left:" + x.toFixed(1) + "px;top:" + y.toFixed(1) + "px;width:" + fw.toFixed(1) + "px;height:" + fh.toFixed(1) + "px";
     var bar = document.createElement("div"); bar.className = "ig-pop-bar"; bar.innerHTML = "<i></i><i></i><i></i>";
-    if (o.m.cap) { var sp = document.createElement("span"); sp.textContent = o.m.cap; bar.appendChild(sp); }
+    var cap = o.m.cap || md.cred;           // FABRICA_4.1: no cap -> the credit stored by scripts/buscar_medios.py
+    if (cap) { var sp = document.createElement("span"); sp.textContent = cap; bar.appendChild(sp); }
     var slot = document.createElement("div"); slot.className = "ig-pop-slot"; fr.appendChild(bar); fr.appendChild(slot);
     var img = function (src) { var im = document.createElement("img"); im.src = src; im.alt = ""; im.decoding = "sync"; slot.appendChild(im); return im; };
     document.getElementById("pops").appendChild(fr);
@@ -437,16 +441,41 @@
         var side = sc.cameo ? 270 : 90;
         mw = Math.min(S.w - 2 * side - 2 * POP.pad, (S.h - 60 - POP.bar - POP.pad) * ar); mh = mw / ar;
         x = S.x + (S.w - mw - 2 * POP.pad) / 2; y = S.y + (S.h - mh - POP.bar - POP.pad) / 2;
-      } else {                              // corner pop
-        var pos = o.m.pos || "tr"; mw = o.m.w || POP.w; mh = mw / ar;
-        var fw = mw + 2 * POP.pad, fh = mh + POP.bar + POP.pad;
-        x = pos.charAt(1) === "l" ? S.x + POP.margin : S.x + S.w - POP.margin - fw;
-        y = pos.charAt(0) === "t" ? S.y + POP.margin : S.y + S.h - POP.margin - fh;
+      } else {                              // FABRICA_4.1: corner pop, placed in a free corner of a classic scene or dropped
+        var si = +o.key.slice(1, o.key.indexOf("_")), occ = E.occ[si], spot = null;
+        var pos = o.m.pos && o.m.pos !== "auto" ? [o.m.pos] : ["tr", "tl", "br", "bl"], w0 = o.m.w || POP.w;
+        if (occ && occ !== "full") [w0, w0 * 0.82, w0 * 0.66].forEach(function (w) {
+          pos.forEach(function (p) {
+            if (spot) return;
+            var fw = w + 2 * POP.pad, fh = w / ar + POP.bar + POP.pad;
+            var rx = p.charAt(1) === "l" ? S.x + POP.margin : S.x + S.w - POP.margin - fw, ry = p.charAt(0) === "t" ? S.y + POP.margin : S.y + S.h - POP.margin - fh;
+            if (ry < S.y || rx < S.x) return;
+            if (!occ.some(function (b) { return rx < b.x1 && rx + fw > b.x0 && ry < b.y1 && ry + fh > b.y0; })) spot = { x: rx, y: ry, w: w };
+          });
+        });
+        if (!spot) { E.dropped.push(o.key + (occ === "full" ? " (escena sin hueco: modo o Stick-Action)" : " (sin esquina libre)")); return; }
+        x = spot.x; y = spot.y; mw = spot.w; mh = mw / ar;
       }
       mediaWin(o, x, y, mw, mh);
     });
   };
-  E.build = function (SCENES) { SCENES.forEach(E.scene); E.media(SCENES); E.camera(); root.__filmMissing = E.missing; };
+  // FABRICA_4.1: what a classic scene occupies (windows, punch text, loose items, the Stickman), in page px, grown for the camera:
+  // scaled x OCC.k about the stage centre + OCC.pad px, so a corner pop stays clear even while the camera zooms / pans
+  var OCC = { k: 1.15, pad: 28 };
+  E.occ = {}; E.dropped = [];
+  function occupancy(el, charSvg) {
+    var r = scenesEl.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, out = [];
+    var add = function (b) { if (!b || b.width * b.height === 0) return;
+      out.push({ x0: cx + (b.left - cx) * OCC.k - OCC.pad, x1: cx + (b.right - cx) * OCC.k + OCC.pad, y0: cy + (b.top - cy) * OCC.k - OCC.pad, y1: cy + (b.bottom - cy) * OCC.k + OCC.pad }); };
+    el.querySelectorAll(".ig-win, .ig-punch").forEach(function (e) { add(e.getBoundingClientRect()); });
+    el.querySelectorAll(".item").forEach(function (e) { if (!e.closest(".ig-win")) add(e.getBoundingClientRect()); });
+    if (charSvg) { var f = figBox(charSvg); add({ left: r.left + f.x, right: r.left + f.x + f.w, top: r.top + f.y, bottom: r.top + f.y + f.h, width: f.w, height: f.h }); }
+    return out;
+  }
+  E.build = function (SCENES) {
+    if (root.MEDIA_PLAN) { var M = root.MEDIA || {}; SCENES = root.MEDIA_PLAN.resolve(SCENES, function (s) { return !!M[s]; }); }   // missing media: alt scene / no pop
+    SCENES.forEach(E.scene); E.media(SCENES); E.camera(); root.__filmMissing = E.missing; root.__filmDropped = E.dropped;
+  };
 
   E.captions = function (words, capsEl) { G.captions(tl, words, capsEl); };   // kinetic typography: keywords pop + glow green/orange
   root.FILM = E;

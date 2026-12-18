@@ -271,10 +271,12 @@ def main():
     # Motor 2.2 "Layout 2.0" (fondo tech-grid, subtitulos cineticos, texto inercial, glow; ilustraciones 2D de assets/ilustraciones/, ventanas
     # flotantes y camara UI que salta entre ventanas): los proyectos con motor viejo se actualizan desde la plantilla por marca de version.
     # ink-grid.js / ink-pose.js los copia film2d/build.py desde ink-theater/ en cada build.
+    # FABRICA_4.1: ventanas de apoyo automaticas (medios.json -> scripts/buscar_medios.py con fuentes de respaldo; sin medio -> escena alt
+    #   o sin ventana; pops en esquina libre; un pop que choque en la auditoria se quita y se reconstruye, sin detener la produccion).
     # FABRICA_4: ventanas flotantes con foto o clip mudo (modo "ventana" y sc.pops; film2d/media_plan.js, assets/media/).
     # FABRICA_3: modos de escena graph / breakdown / maze (film2d/modes.js), cameo y Stick-Action; los spec.js sin modos se ven igual que antes.
     if P != PLANTILLA:
-        for f, marca in (("film2d/engine.js", "FABRICA_4"), ("film2d/modes.js", "MODES_V1"), ("film2d/media_plan.js", "MEDIA_V1"), ("film2d/template.tpl", "FABRICA_4"), ("film2d/build.py", "MEDIA_V1"), ("hyperframes/audit_dyn.cjs", "AUDIT_V4"), ("hyperframes/chk_items.cjs", "CHK_V3"), ("film2d/widgets.js", "FLAT_V1"), ("hyperframes/cam_check.cjs", "CAM_CHECK_V3.1")):
+        for f, marca in (("film2d/engine.js", "FABRICA_4.1"), ("film2d/modes.js", "MODES_V1"), ("film2d/media_plan.js", "MEDIA_V2"), ("film2d/template.tpl", "FABRICA_4"), ("film2d/build.py", "MEDIA_V2"), ("hyperframes/audit_dyn.cjs", "AUDIT_V5"), ("hyperframes/chk_items.cjs", "CHK_V4"), ("film2d/widgets.js", "FLAT_V1"), ("hyperframes/cam_check.cjs", "CAM_CHECK_V3.1")):
             dst = P / f
             if marca not in dst.read_text(encoding="utf-8"):
                 print(f"  motor: actualizo {f}"); shutil.copy(PLANTILLA / f, dst)
@@ -290,6 +292,9 @@ def main():
         run([sys.executable, "voice.py"], cwd=P, env={**__import__("os").environ, "PYTHONIOENCODING": "utf-8"})
     tl = json.load(open(AU / "timeline.json", encoding="utf-8")); print(f"  locucion {tl['duration']:.1f} s")
 
+    print("[2a] medios de las ventanas de apoyo (fotos y clips; si una fuente falla se usa la siguiente o se sigue sin ventana)", flush=True)
+    subprocess.run([sys.executable, str(REPO / "scripts/buscar_medios.py"), a.proyecto], env={**__import__("os").environ, "PYTHONIOENCODING": "utf-8"})
+
     print("[2b] efectos de sonido (Fabrica 2.0: swish en poses, click en vinetas)")
     run([sys.executable, str(REPO / "scripts/sfx_sync.py"), a.proyecto], env={**__import__("os").environ, "PYTHONIOENCODING": "utf-8"})
 
@@ -298,11 +303,32 @@ def main():
     partes = sorted(d.name for d in HF.iterdir() if d.is_dir() and d.name[:1] == "f" and d.name[1:].isdigit())
 
     print("[4] auditoria de layout")
+    # FABRICA_4.1: la auditoria de colisiones siempre corre. Si lo unico que choca es una ventana chica (pop), se quita esa ventana
+    # (hyperframes/pops_off.json), se reconstruye y se audita otra vez: el video sigue sin ella. Cualquier otro problema detiene la fabrica.
+    off_f = HF / "pops_off.json"
+    for intento in range(3):
+        off = set(json.loads(off_f.read_text(encoding="utf-8"))) if off_f.exists() else set()
+        nuevos, otros = set(), False
+        for d in partes:
+            out = subprocess.run(["node", "audit_dyn.cjs", d, "0.4"], cwd=HF, capture_output=True, text=True).stdout
+            print("  " + out.strip().replace("\n", "\n  "))
+            for ln in out.splitlines():
+                m = re.match(r"\s*scene POP (v\d+_p_\S+) ", ln)
+                if m: nuevos.add(m.group(1))
+                elif re.match(r"\s*scene ", ln): otros = True
+                if ln.startswith("POPS_DROPPED"):              # el motor ya no las dibuja: se quitan tambien su efecto y su <video>
+                    print("  ventanas quitadas por el motor (sin esquina libre): " + ln[13:])
+                    nuevos |= {k.split(" ")[0] for k in json.loads(ln[13:]) if k.split(" ")[0] not in off}
+            if " issues 0 " not in out and (otros or not nuevos):
+                sys.exit(f"Auditoria con problemas en {d}: corrige spec.js y repite.")
+        if not nuevos: break
+        print(f"  ventanas que tapaban algo, se quitan: {sorted(nuevos)}")
+        off_f.write_text(json.dumps(sorted(off | nuevos)), encoding="utf-8")
+        run([sys.executable, str(REPO / "scripts/sfx_sync.py"), a.proyecto], env={**__import__("os").environ, "PYTHONIOENCODING": "utf-8"})
+        run([sys.executable, "film2d/build.py"], cwd=P, env={**__import__("os").environ, "PYTHONIOENCODING": "utf-8"})
+    else:
+        sys.exit("Las ventanas siguen chocando despues de 3 intentos: revisa spec.js.")
     for d in partes:
-        out = subprocess.run(["node", "audit_dyn.cjs", d, "0.4"], cwd=HF, capture_output=True, text=True).stdout
-        print("  " + out.strip().replace("\n", "\n  "))
-        if " issues 0 " not in out:
-            sys.exit(f"Auditoria con problemas en {d}: corrige spec.js y repite.")
         ck = subprocess.run(["node", "chk_items.cjs", d], cwd=HF, capture_output=True, text=True)
         print("  " + ck.stdout.strip().replace(chr(10), chr(10) + "  "))
         if ck.returncode: sys.exit(f"Hay elementos fuera de su escena en {d} (los tiempos de la voz cambiaron): ajusta spec.js.")

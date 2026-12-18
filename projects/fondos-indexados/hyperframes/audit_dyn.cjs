@@ -1,3 +1,4 @@
+// AUDIT_V5 (FABRICA_4.1): same collision checks, always on; also lists the pops the engine dropped (no free corner / no media) as "POPS_DROPPED".
 // AUDIT_V4 (FABRICA_4): floating media windows (.ig-pop): a corner pop never covers the Stickman / cameo (POP_OVER_CHAR), a punch text (POP_OVER_PUNCH),
 // a visible item (POP_OVER_ITEM) or another pop (POP_OVER_POP); no window leaves the screen (POP_OFF_SCREEN) or covers the subtitles (POP_OVER_CAPS).
 // Dynamic layout audit: seeks the GSAP timeline every STEP seconds and checks the REAL visible geometry.
@@ -75,10 +76,12 @@ const EXE = "C:/Users/oslem/.cache/hyperframes/chrome/chrome-headless-shell/win6
       }
     }
     (window.__filmMissing || []).forEach((m) => out.issues.push({ t: 0, scene: "ILUSTRACION", a: m, b: "FALTA en assets/ilustraciones" }));
+    out.dropped = window.__filmDropped || [];
     return out;
   }, step);
   const byScene = {}; res.issues.forEach((i) => { (byScene[i.scene] = byScene[i.scene] || []).push(i); });
   console.log(dir, "duration", res.dur.toFixed(1), "samples", res.samples, "issues", res.issues.length, "in scenes", Object.keys(byScene).length);
   Object.keys(byScene).forEach((s) => console.log("  scene", s, "n=" + byScene[s].length, JSON.stringify(byScene[s].slice(0, 2))));
+  if (res.dropped && res.dropped.length) console.log("POPS_DROPPED", JSON.stringify(res.dropped));
   await browser.close();
 })().catch((e) => { console.error("AUDIT_FAIL", e.message); process.exit(1); });

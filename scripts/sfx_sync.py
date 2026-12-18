@@ -50,6 +50,21 @@ def items(filas):
                 yield it
 
 
+def resolver_medios(scenes, med, off=()):
+    """FABRICA_4.1: igual que MEDIA_PLAN.resolve del motor. Ventana sin ningun medio -> su escena de respaldo alt; pop sin medio, o que
+    el motor / la fabrica quito (hyperframes/pops_off.json, clave v<escena>_p_<src>) -> sin efecto."""
+    hay = lambda src: any((med / f"{src}{e}").exists() for e in (".jpg", ".jpeg", ".png", ".webp", ".mp4"))
+    out = []
+    for si, sc in enumerate(scenes):
+        if sc.get("mode") == "ventana":
+            vivos = [m for m in sc.get("media") or [] if hay(m.get("src", ""))]
+            if not vivos and sc.get("alt"): sc = {**sc["alt"], "a": sc["a"], "b": sc["b"], "pops": sc.get("pops")}
+            else: sc = {**sc, "media": vivos}
+        if sc.get("pops"): sc = {**sc, "pops": [q for q in sc["pops"] if hay(q.get("src", "")) and f"v{si}_p_{q.get('src')}" not in off]}
+        out.append(sc)
+    return out
+
+
 def eventos(scenes, sin_pop):
     ev, pose_prev = [], None
     for sc in sorted(scenes, key=lambda s: s["a"]):
@@ -114,7 +129,8 @@ def main():
     if not spec.exists() or not tlf.exists(): sys.exit(f"Falta {spec} o {tlf} (corre antes la voz).")
     r = subprocess.run(["node", "-e", NODE_EVAL, str(spec), str(tlf)], capture_output=True, text=True, encoding="utf-8")
     if r.returncode: sys.exit("No pude evaluar spec.js:\n" + r.stderr)
-    ev = eventos(json.loads(r.stdout), a.sin_pop)
+    po = P / "hyperframes/pops_off.json"
+    ev = eventos(resolver_medios(json.loads(r.stdout), P / "assets/media", json.loads(po.read_text(encoding="utf-8")) if po.exists() else []), a.sin_pop)
     total = json.load(open(tlf, encoding="utf-8"))["duration"]
     buf = np.zeros((int((total + 2) * SR), 2), dtype=np.float32)
     gan = {"swish": 10 ** (a.swish_db / 20), "click": 10 ** (a.click_db / 20), "pop": 10 ** (a.pop_db / 20)}

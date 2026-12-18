@@ -42,3 +42,10 @@ Referencia en `riqueza-generacional` (2026-10-12): 33 zooms al Stickman en 201 s
 - Transformaciones de SVG que giran o escalan alrededor de un punto: tween de atributo (`attr: { transform: "rotate(a cx cy)" }`), no `svgOrigin` en varios tweens del mismo elemento (con eso los anillos se iban de lugar).
 - Cámara: una escena de modo es un plano general (`r: null`); el planificador le pone la deriva lenta si dura más de 5 s. El cameo no recibe zoom.
 - Stick-Action: el personaje va dentro de un `<g>` que se voltea con `transform` para mirar hacia donde camina; sin zoom mientras entra o sale.
+
+## FABRICA_4.1 (ventanas de apoyo automáticas)
+- `scripts/buscar_medios.py <proyecto>` (paso 2a) lee `medios.json` y deja en `assets/media/` el `<nombre>.jpg` o el `<nombre>.mp4` (H.264, 1280 px, sin audio), junto con `CREDITOS.json`. Todas las descargas piden un rango de bytes, porque sin rango Wikimedia responde 429 a los clientes automáticos. Los 429 y 5xx se reintentan. Cualquier otro error pasa a la siguiente fuente. El script nunca termina con error.
+- `MEDIA_PLAN.resolve(SCENES, has)` (`media_plan.js`, marca `MEDIA_V2`) se aplica igual en el motor, en `build.py` (etiquetas `<video>`) y en `sfx_sync.py`. Una ventana sin medios pasa a ser su `alt`; un pop sin medio desaparece. Las claves de las ventanas usan el nombre del medio (`v<escena>_p_<src>`), así que no cambian cuando se quita otro medio.
+- Los pops se colocan en `E.media`. `E.occ[escena]` guarda las cajas de ventanas, textos gigantes, items sueltos y el Stickman, agrandadas ×1.15 desde el centro (más 28 px) para cubrir el zoom de la cámara. Se prueban 4 esquinas y 3 tamaños; si nada cabe, el pop va a `__filmDropped` y `audit_dyn` lo lista como `POPS_DROPPED`.
+- La fábrica guarda en `hyperframes/pops_off.json` los pops descartados por el motor o con choque en `audit_dyn`. Después repite `sfx_sync` y el build, que pasa la lista al motor como `window.POPS_OFF`, y vuelve a auditar (hasta 3 veces).
+

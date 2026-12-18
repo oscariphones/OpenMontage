@@ -100,6 +100,11 @@ def generar(proyecto):
 
     caps = capitulos(P, b.get("capitulos", {}))
     desc = b["descripcion"].strip()
+    cf = P / "assets/media/CREDITOS.json"       # FABRICA_4.1: creditos de las fotos y clips de apoyo (scripts/buscar_medios.py)
+    if cf.exists():
+        cr = json.loads(cf.read_text(encoding="utf-8"))
+        lin = sorted({(f"{c['autor']}" if c.get("fuente") == "oficial" else f"{c.get('autor') or 'autor'} / {c['fuente']} ({c['licencia']})") for c in cr.values()})
+        if lin: desc += "\n\nImágenes y clips de apoyo:\n" + "\n".join("- " + l.replace("<", "").replace(">", "") for l in lin)
     if caps: desc += "\n\nCapítulos:\n" + "\n".join(caps)
     desc += f"\n\n{AVISO}\n\n" + " ".join(hashtags)
     for campo, txt in [("descripcion", desc), *(("titulo", t) for t in titulos), *(("etiqueta", t) for t in tags)]:

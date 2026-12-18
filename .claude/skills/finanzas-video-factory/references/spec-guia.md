@@ -116,27 +116,57 @@ sc(S(35), S(36), "c", [[S(35), "facepalm"], [S(35) + 2.2, "stop"]], [], { exit: 
 - El gancho puede abrir con un Maze o un Graph (sin ventanas), y la sección SUSCRÍBETE sigue siendo una escena clásica con el sello.
 - Elige la pose por la tensión de la frase: dato que asusta, `shock`; error tonto, `facepalm`; advertencia, `stop`; alivio, `cheer`; duda, `think`.
 
-## FABRICA_4: ventanas flotantes con foto o clip (referencia visual)
+## FABRICA_4.1: ventanas de apoyo automáticas (obligatorias en todos los videos, decisión del usuario 2026-12-18)
 
-El motor (marca `FABRICA_4`, `film2d/media_plan.js`) pone fotos o clips mudos en una ventana flotante con barra y crédito. La ventana vive fuera de la cámara, encima de la escena. Los archivos van en `projects/<p>/assets/media/` (`.jpg`, `.png`, `.webp` o `.mp4`) y se nombran en el spec por su nombre sin extensión. `build.py` los reduce, recodifica los clips sin audio y escribe las etiquetas `<video>` en la raíz de la composición.
+Cada video lleva fotos o clips reales en ventanas flotantes, y todo el proceso es automático. Claude escribe dos cosas: las escenas `ventana` en `spec.js` y la lista de medios en `projects/<p>/medios.json`. La fábrica (paso `[2a]`, `scripts/buscar_medios.py`) busca, baja y acredita cada medio. Nunca se detiene por un medio: si no lo consigue, usa la escena de respaldo o sigue sin esa ventana. El motor (marca `FABRICA_4.1`, `film2d/media_plan.js`) dibuja la ventana fuera de la cámara, encima de la escena, con barra y crédito.
+
+### Reglas (las revisa `chk_items.cjs`, marca `CHK_V4`)
+1. **De 2 a 4 ventanas por video.** Mínimo 2 escenas `ventana`; los pops son un extra opcional y el total no pasa de 4. Un spec nuevo sin ninguna ventana hace fallar `chk_items`; solo se libran los proyectos viejos que ya tienen `renders/final.mp4`.
+2. **Una ventana en el gancho:** una escena `ventana` empieza en los primeros 25 s. Las demás (1 a 3) van en los cambios de tema a mitad del video, por ejemplo al presentar cada trampa o la cifra clave.
+3. **Fotos primero.** Para objetos, lugares, logos o escenarios usa fotos reales; el motor les da un zoom sutil (1 → 1.06). Los clips mudos de 2 a 4 s se reservan para el gancho o el momento clave: **máximo 2 clips por video**, para que el render siga rápido.
+4. **Toda escena `ventana` lleva su respaldo `alt`:** otra escena completa, normalmente un Stick-Action con texto gigante o un Graph. Ocupa los mismos tiempos y se usa sola si no se consigue ningún medio. `chk_items` revisa también el respaldo como una escena más.
+5. **Auditoría de colisiones siempre activa** (`audit_dyn`, marca `AUDIT_V5`): ninguna ventana tapa al personaje, el texto gigante, las gráficas ni los subtítulos. Si un pop choca, la fábrica lo quita, reconstruye y vuelve a auditar (hasta 3 veces). Cualquier otro choque detiene la fábrica como siempre.
+
+### `medios.json` (en la raíz del proyecto)
+```json
+{"medios": [
+  {"nombre": "gancho_tarjeta", "tipo": "clip", "busca": ["paying with credit card", "credit card"], "dur": 3.5},
+  {"nombre": "agencia_autos", "tipo": "foto", "busca": ["car dealership", "new cars showroom"]},
+  {"nombre": "logo_sat", "tipo": "foto", "clase": "logo", "busca": "Servicio de Administración Tributaria logo"}
+]}
+```
+- `nombre` es el `src` que usas en `spec.js`. Las búsquedas van en inglés, de la más exacta a la más general: cada una se prueba en todas las fuentes antes de pasar a la siguiente.
+- **Fotos:** Pexels → Unsplash → Wikimedia Commons → Pixabay. Solo horizontales y de 1000 px o más.
+- **Clips:** Pexels Videos → Pixabay Videos → Wikimedia Commons. Se recortan a `dur` s (2 a 4), sin audio, a 1280 px. De un video largo solo se baja el principio que cubre el tramo.
+- **`clase: "persona"` o `"logo"`:** solo Wikimedia Commons, con licencia libre (CC0, CC BY, CC BY-SA o dominio público; nunca NC ni ND). Nunca imágenes de personas reales hechas con IA.
+- **`"oficial": "Tráiler oficial · Rockstar Games"`:** material que pones tú a mano en `assets/media/` (un tráiler oficial, por ejemplo). No se busca; solo se registra su crédito. Usa clips cortos, sin la música, y agrega en la descripción la nota de que es material de su dueño usado como comentario.
+- **Errores:** si una fuente falla (403, 401, 429, sin clave o sin resultados), se pasa a la siguiente. 429 y 5xx se reintentan antes. Un medio que ya existe no se vuelve a bajar.
+- El crédito de cada medio se guarda en `assets/media/CREDITOS.json`. Sale solo en la barra de la ventana si no pones `cap`, y en la descripción de YouTube (sección «Imágenes y clips de apoyo»).
 
 ### Modo Ventana: foto o clip a pantalla media, con cameo
 ```js
-sc(S(10), S(11), "g", [], [], { mode: "ventana", cameo: { pos: "right", poses: [[S(10), "think"], [S(10) + 1.8, "worry"]] },
-  media: [{ src: "gta_calle", cap: "Tráiler oficial · Rockstar Games", t: S(10) }] });
+sc(S(0), S(1), "g", [], [], { mode: "ventana", cameo: { pos: "left", poses: [[S(0), "look"], [S(0) + 2.0, "shock"]] },
+  media: [{ src: "gancho_tarjeta", t: S(0) }],
+  alt: { L: "c", poses: [[S(0), "look"], [S(0) + 1.6, "shock"]], g: [], punch: { text: "$30,000", k: "red", t: S(0) + 1.2 } } });
 ```
-- `media`: 1 a 3 medios; cada uno se queda hasta el `t` del siguiente. Todos llevan `cap` con la fuente o el crédito (`chk_items` lo exige).
+- `media`: 1 a 3 medios; cada uno se queda hasta el `t` del siguiente. `cap` es opcional: sin él, la barra muestra el crédito.
 - Una escena Ventana dura 1 o 2 frases. Un clip dura de 2 a 4 s; si la escena es más larga, se queda el último cuadro.
 - Cuenta como un formato más en la regla de alternancia.
+- Si se consiguen solo algunos medios de la escena, se muestran esos. Si no se consigue ninguno, se usa `alt` con los mismos `a` y `b`.
 
-### Pop: ventana pequeña en una esquina de cualquier escena
+### Pop: ventana pequeña en una esquina (extra opcional)
 ```js
-{ pops: [{ src: "buffett", cap: "Foto: Wikimedia Commons (CC BY 2.0)", t: S(7) + 0.6, d: 2.8, pos: "tr", w: 520 }] }
+{ pops: [{ src: "billetes", t: S(7) + 0.6, d: 2.8, pos: "auto", w: 520 }] }
 ```
-- `pos` puede ser `tl`, `tr`, `bl` o `br`; `d` va de 1.5 a 4.5 s y debe terminar dentro de la escena. No se usa en Stick-Action.
-- `audit_dyn` falla si el pop tapa al personaje, el texto gigante, un elemento visible o los subtítulos (`POP_OVER_*`): ponlo en la esquina libre o en una escena con poco contenido.
+- Solo en escenas clásicas (`cg`, `gc` y similares); nunca en modos ni en Stick-Action. `d` va de 1.5 a 4.5 s y debe terminar dentro de la escena.
+- `pos: "auto"` (o sin `pos`): el motor busca una esquina libre, contando lo que la cámara agranda al hacer zoom, y prueba también tamaños menores. Si no cabe, el pop se descarta solo, junto con su efecto de sonido.
+- En una escena clásica con ventana de texto casi nunca queda esquina libre, así que no cuentes con el pop para cumplir la regla 1 ni la del gancho.
 
-### De dónde salen las imágenes
-- Cosas y lugares: Pexels, Pixabay o Unsplash (licencia libre).
-- Personas reales: Wikimedia Commons con su licencia en `cap` y en la descripción. Nunca fotos de personas reales hechas con IA.
+## FABRICA_4 (detalle técnico, sigue vigente)
+
+El motor (`film2d/media_plan.js`) pone fotos o clips mudos en una ventana flotante con barra y crédito. La ventana vive fuera de la cámara, encima de la escena. Los archivos van en `projects/<p>/assets/media/` (`.jpg`, `.png`, `.webp` o `.mp4`) y se nombran en el spec por su nombre sin extensión. `build.py` los reduce, recodifica los clips sin audio y escribe las etiquetas `<video>` en la raíz de la composición.
+
+### De dónde salen las imágenes (licencias)
+- Cosas y lugares: Pexels, Unsplash, Wikimedia Commons o Pixabay, en ese orden (licencia libre). `buscar_medios.py` ya lo hace así.
+- Personas reales: Wikimedia Commons con su licencia; el crédito sale solo en la barra y en la descripción. Nunca fotos de personas reales hechas con IA.
 - Videojuegos, películas o marcas: solo clips cortos (2 a 4 s) del tráiler oficial, sin audio, dentro de la ventana y con crédito; nunca la música del tráiler (dispara Content ID). Agrega en la descripción la nota de que el material es de su dueño y se usa como comentario.
