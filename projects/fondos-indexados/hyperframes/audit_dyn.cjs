@@ -1,3 +1,5 @@
+// AUDIT_V4 (FABRICA_4): floating media windows (.ig-pop): a corner pop never covers the Stickman / cameo (POP_OVER_CHAR), a punch text (POP_OVER_PUNCH),
+// a visible item (POP_OVER_ITEM) or another pop (POP_OVER_POP); no window leaves the screen (POP_OFF_SCREEN) or covers the subtitles (POP_OVER_CAPS).
 // Dynamic layout audit: seeks the GSAP timeline every STEP seconds and checks the REAL visible geometry.
 // Reports overlaps between visible items (union of their drawn shapes / chip box) and items leaving their cell.
 // AUDIT_V3 (FABRICA_3): Stick-Action punch text (.ig-punch) must never touch the Stickman's drawn figure (PUNCH_OVER_CHAR) nor the visible subtitles (PUNCH_OVER_CAPS).
@@ -27,6 +29,7 @@ const EXE = "C:/Users/oslem/.cache/hyperframes/chrome/chrome-headless-shell/win6
       tl.time(t, false); out.samples++;
       { let shown = 0; document.querySelectorAll(".ig-scene").forEach((sc) => { const cs = getComputedStyle(sc); if (cs.display !== "none" && parseFloat(cs.opacity) > 0.05) shown++; });
         if (!shown) out.issues.push({ t: +t.toFixed(2), scene: "NO_SCENE", a: "empty frame", b: "no scene displayed" }); }
+      const allBoxes = [], figs = [], punches = [];
       document.querySelectorAll(".ig-scene").forEach((sc) => {
         if (!vis(sc)) return;
         const boxes = [];
@@ -36,6 +39,9 @@ const EXE = "C:/Users/oslem/.cache/hyperframes/chrome/chrome-headless-shell/win6
           let b; if (e.classList.contains("ig-wrap")) b = unionOf(e); else { const r = e.getBoundingClientRect(); b = { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }; }
           if (b) boxes.push({ e, b, name: (e.textContent || e.className.toString()).slice(0, 18) || "svg" });
         });
+        boxes.forEach((o) => allBoxes.push(o));
+        sc.querySelectorAll(".ig-cell.char, .ig-cameo").forEach((cc) => { const fb = unionOf(cc); if (fb) figs.push(fb); });
+        sc.querySelectorAll(".ig-punch").forEach((p) => { if (vis(p)) { const r = p.getBoundingClientRect(); punches.push({ x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }); } });
         for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
           const a = boxes[i].b, c = boxes[j].b, w = Math.min(a.x1, c.x1) - Math.max(a.x0, c.x0), h = Math.min(a.y1, c.y1) - Math.max(a.y0, c.y0);
           if (w > 6 && h > 6) out.issues.push({ t: +t.toFixed(2), scene: sc.dataset.id, a: boxes[i].name, b: boxes[j].name, area: Math.round(w * h) });
@@ -52,6 +58,21 @@ const EXE = "C:/Users/oslem/.cache/hyperframes/chrome/chrome-headless-shell/win6
         boxes.forEach((o) => { if (o.e.closest(".ig-mode") && (o.b.x0 < stage.left - 6 || o.b.x1 > stage.right + 6 || o.b.y0 < stage.top - 6 || o.b.y1 > stage.bottom + 6)) out.issues.push({ t: +t.toFixed(2), scene: sc.dataset.id, a: o.name, b: "OUT_OF_STAGE" }); });
         boxes.forEach((o) => { const cell = o.e.closest(".ig-cell"); if (!cell) return; const cr = cell.getBoundingClientRect(); if (o.b.x0 < cr.left - 6 || o.b.x1 > cr.right + 6 || o.b.y0 < cr.top - 6 || o.b.y1 > cr.bottom + 6) out.issues.push({ t: +t.toFixed(2), scene: sc.dataset.id, a: o.name, b: "OUT_OF_CELL" }); });
       });
+      {
+        const capTop = Math.min(1080, ...[...document.querySelectorAll("#caps .ig-page")].filter(vis).map((p) => p.getBoundingClientRect().top));
+        const ov = (a, b) => Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 2 && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 2;
+        const pops = [...document.querySelectorAll(".ig-pop")].filter(vis).map((pp) => { const r = pp.getBoundingClientRect(); return { pp, b: { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom } }; });
+        pops.forEach(({ pp, b }, i) => {
+          const add = (what) => out.issues.push({ t: +t.toFixed(2), scene: "POP " + pp.dataset.key, a: pp.textContent.slice(0, 24) || pp.dataset.key, b: what });
+          if (b.x0 < -2 || b.x1 > 1922 || b.y0 < -2) add("POP_OFF_SCREEN");
+          if (b.y1 > capTop - 4) add("POP_OVER_CAPS");
+          pops.forEach((q, j) => { if (j > i && ov(b, q.b)) add("POP_OVER_POP"); });
+          if (!pp.classList.contains("pop")) return;            // a full-stage "ventana" owns its scene
+          if (figs.some((f) => ov(b, f))) add("POP_OVER_CHAR");
+          if (punches.some((f) => ov(b, f))) add("POP_OVER_PUNCH");
+          allBoxes.forEach((o) => { if (ov(b, o.b)) add("POP_OVER_ITEM " + o.name); });
+        });
+      }
     }
     (window.__filmMissing || []).forEach((m) => out.issues.push({ t: 0, scene: "ILUSTRACION", a: m, b: "FALTA en assets/ilustraciones" }));
     return out;

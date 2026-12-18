@@ -32,6 +32,7 @@ REPO = Path(__file__).resolve().parent
 PLANTILLA = REPO / "projects/fondos-indexados"
 PAUSA_ENTRE_PARTES = 20      # s
 RAM_MIN_MB = 1000            # espera hasta tener al menos esta RAM libre antes de cada parte
+TRAMO_S = 20.0               # FABRICA_4: s por tramo al renderizar una parte con clips <video>
 MUSICA_DB_BAJO_VOZ = 18      # la musica va 18 LUFS por debajo de la voz
 # Canal ZonaChef (REGLAS_ZONACHEF.md): raiz, transcripciones y plantilla propias; Short/Reel vertical de 60 s como maximo; sin subida.
 ZC_PROYECTOS = REPO / "proyectos_zonachef"
@@ -258,7 +259,7 @@ def main():
 
     print("[1] plantilla")
     if P != PLANTILLA:
-        for f in ["hyperframes/audit_dyn.cjs", "hyperframes/chk_items.cjs", "hyperframes/cam_check.cjs", "hyperframes/render_film2d.sh"] + [f"film2d/{x}" for x in ["engine.js", "kitshim.js", "widgets.js", "modes.js", "template.tpl", "gsap.min.js", "props.js", "build.py"]]:
+        for f in ["hyperframes/audit_dyn.cjs", "hyperframes/chk_items.cjs", "hyperframes/cam_check.cjs", "hyperframes/render_film2d.sh"] + [f"film2d/{x}" for x in ["engine.js", "kitshim.js", "widgets.js", "modes.js", "media_plan.js", "template.tpl", "gsap.min.js", "props.js", "build.py"]]:
             if not (P / f).exists():
                 (P / f).parent.mkdir(parents=True, exist_ok=True); shutil.copy(PLANTILLA / f, P / f)
     vw = P / "voice.py"          # voz oficial: envoltorio de scripts/voice.py (clon Chatterbox de referencia_voz.wav.wav); nunca otro sintetizador
@@ -270,9 +271,10 @@ def main():
     # Motor 2.2 "Layout 2.0" (fondo tech-grid, subtitulos cineticos, texto inercial, glow; ilustraciones 2D de assets/ilustraciones/, ventanas
     # flotantes y camara UI que salta entre ventanas): los proyectos con motor viejo se actualizan desde la plantilla por marca de version.
     # ink-grid.js / ink-pose.js los copia film2d/build.py desde ink-theater/ en cada build.
+    # FABRICA_4: ventanas flotantes con foto o clip mudo (modo "ventana" y sc.pops; film2d/media_plan.js, assets/media/).
     # FABRICA_3: modos de escena graph / breakdown / maze (film2d/modes.js), cameo y Stick-Action; los spec.js sin modos se ven igual que antes.
     if P != PLANTILLA:
-        for f, marca in (("film2d/engine.js", "FABRICA_3.1"), ("film2d/modes.js", "MODES_V1"), ("film2d/template.tpl", "FABRICA_3"), ("film2d/build.py", "MODES_V1"), ("hyperframes/audit_dyn.cjs", "AUDIT_V3"), ("hyperframes/chk_items.cjs", "CHK_V2"), ("film2d/widgets.js", "FLAT_V1"), ("hyperframes/cam_check.cjs", "CAM_CHECK_V3.1")):
+        for f, marca in (("film2d/engine.js", "FABRICA_4"), ("film2d/modes.js", "MODES_V1"), ("film2d/media_plan.js", "MEDIA_V1"), ("film2d/template.tpl", "FABRICA_4"), ("film2d/build.py", "MEDIA_V1"), ("hyperframes/audit_dyn.cjs", "AUDIT_V4"), ("hyperframes/chk_items.cjs", "CHK_V3"), ("film2d/widgets.js", "FLAT_V1"), ("hyperframes/cam_check.cjs", "CAM_CHECK_V3.1")):
             dst = P / f
             if marca not in dst.read_text(encoding="utf-8"):
                 print(f"  motor: actualizo {f}"); shutil.copy(PLANTILLA / f, dst)
@@ -319,7 +321,26 @@ def main():
             if i: time.sleep(PAUSA_ENTRE_PARTES)
             while ram_libre_mb() < RAM_MIN_MB:
                 print(f"  RAM libre {ram_libre_mb()} MB < {RAM_MIN_MB}: espero 30 s", flush=True); time.sleep(30)
-            run(f'npx hyperframes render . --output "{out}" --workers 1 --fps 30', cwd=HF / d)
+            html = (HF / d / "index.html").read_text(encoding="utf-8")
+            if "<video " not in html:
+                run(f'npx hyperframes render . --output "{out}" --workers 1 --fps 30', cwd=HF / d)
+            else:
+                # FABRICA_4: with <video> clips the renderer slows down more and more over a long run (a 2 min part took 9 h and died
+                # on a screenshot timeout), so a part with clips is rendered in short TRAMO_S spans (fresh browser each) and joined losslessly.
+                dur_p = float(re.search(r'data-composition-id="main"[^>]*data-duration="([\d.]+)"', html).group(1))
+                tdir = R / "parts" / f"{d}_tramos"; tdir.mkdir(parents=True, exist_ok=True)
+                cortes = [round(k * TRAMO_S, 3) for k in range(int(dur_p // TRAMO_S) + 1) if k * TRAMO_S < dur_p - 0.05] + [round(dur_p, 3)]
+                for k in range(len(cortes) - 1):
+                    tr = tdir / f"t{k:02d}.mp4"
+                    if tr.exists() and tr.stat().st_size > 0 and not a.force: continue
+                    while ram_libre_mb() < RAM_MIN_MB:
+                        print(f"  RAM libre {ram_libre_mb()} MB < {RAM_MIN_MB}: espero 30 s", flush=True); time.sleep(30)
+                    print(f"  {d} tramo {k + 1}/{len(cortes) - 1}: {cortes[k]} -> {cortes[k + 1]} s", flush=True)
+                    run(f'npx hyperframes render . --start {cortes[k]} --end {cortes[k + 1]} --output "{tr}" --workers 1 --fps 30', cwd=HF / d)
+                    if not tr.exists() or tr.stat().st_size == 0: sys.exit(f"Fallo el render de {d}, tramo {k + 1}")
+                lista = tdir / "lista.txt"
+                lista.write_text("".join(f"file '{(tdir / f't{k:02d}.mp4').as_posix()}'\n" for k in range(len(cortes) - 1)), encoding="utf-8")
+                run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(lista), "-c", "copy", "-movflags", "+faststart", str(out)])
             if not out.exists() or out.stat().st_size == 0:
                 sys.exit(f"Fallo el render de {d}")
 

@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- ENGINE_V2 LAYOUT_2 FABRICA_3 -->
+<!-- ENGINE_V2 LAYOUT_2 FABRICA_3 FABRICA_4 -->
 <html lang="es" data-resolution="landscape">
   <head>
     <meta charset="UTF-8" />
@@ -14,6 +14,8 @@
     <script src="props.js"></script>
     <script src="widgets.js"></script>
     <script src="modes.js"></script>
+    <script src="media.js"></script>
+    <script src="media_plan.js"></script>
     <script src="engine.js"></script>
     <script src="spec.js"></script>
     <style>
@@ -57,6 +59,18 @@
       .ig-cameo { position: absolute; bottom: 0; width: 230px; height: 360px; }
       .ig-cameo.left { left: 0; } .ig-cameo.right { right: 0; }
       .ig-cameo > svg { width: 100%; height: 100%; display: block; overflow: visible; }
+      /* FABRICA_4: floating media windows (photo / muted clip) on the #pops overlay, outside the camera. No blur: flat offset shadows */
+      #pops { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+      .ig-pop { position: absolute; opacity: 0; background: #141b26; border: 2px solid rgba(255,255,255,.18); border-radius: 16px; overflow: hidden;
+        box-shadow: 0 0 0 6px rgba(0,0,0,.28), 0 22px 0 -6px rgba(0,0,0,.45); }
+      .ig-pop-bar { position: absolute; left: 0; right: 0; top: 0; height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 16px;
+        font-family: "InkHand", sans-serif; font-size: 24px; color: #c9d4e3; white-space: nowrap; overflow: hidden; }
+      .ig-pop-bar i { flex: 0 0 12px; height: 12px; border-radius: 50%; background: #ff5f57; }
+      .ig-pop-bar i:nth-child(2) { background: #febc2e; } .ig-pop-bar i:nth-child(3) { background: #28c840; }
+      .ig-pop-bar span { margin-left: 10px; overflow: hidden; text-overflow: ellipsis; }
+      .ig-pop-slot { position: absolute; left: 8px; right: 8px; top: 40px; bottom: 8px; border-radius: 10px; overflow: hidden; background: #000; }
+      .ig-pop-slot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+      video.ig-vid { position: absolute; left: -4000px; top: 0; width: 16px; height: 9px; z-index: 6; object-fit: cover; border-radius: 10px; }
     </style>
   </head>
   <body>
@@ -70,6 +84,8 @@
           <div class="ig-caps" id="caps"></div>
         </div>
       </section>
+      <div id="pops"></div>
+      <!--__VIDEOS__-->
     </div>
     <script>
       window.__timelines = window.__timelines || {};

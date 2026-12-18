@@ -1,4 +1,6 @@
-/* FABRICA_3.1 (punch text never cropped by a loose punch-in) FABRICA_3 (retention): scenes alternate 4 visual formats. sc.mode = "graph" | "breakdown" | "maze" draws a full-stage animated
+/* FABRICA_4: floating media windows (sc.mode = "ventana" full-stage window, sc.pops = small corner windows) with a photo or a muted clip,
+ *   drawn on the #pops root overlay outside the camera; timing from film2d/media_plan.js, <video> tags written by build.py.
+ * FABRICA_3.1 (punch text never cropped by a loose punch-in) FABRICA_3 (retention): scenes alternate 4 visual formats. sc.mode = "graph" | "breakdown" | "maze" draws a full-stage animated
  *   graphic (film2d/modes.js) with an optional small Stickman cameo (sc.cameo = { pos: "left"|"right", poses: [[t, pose], ...] });
  *   Stick-Action: layout "c" (Stickman alone) always with sc.punch (giant 1-3 words / big figure in the free cell, layout cp / pc), sc.enter / sc.exit = "left" | "right" (walks in / out),
  *   and the tension poses shock / facepalm / stop (ink-pose.js). Specs without these fields render exactly as FABRICA_2.1.
@@ -136,7 +138,8 @@
     var stage = document.createElement("div"); stage.className = "ig-mode"; el.appendChild(stage);
     var svg = K.el("svg", { viewBox: "0 0 1700 760", preserveAspectRatio: "xMidYMid meet" }); svg.setAttribute("class", "flat"); stage.appendChild(svg);
     var cam = sc.cameo || null;
-    if (!root.MODES || !root.MODES[sc.mode]) E.missing.push("modo " + sc.mode);
+    if (sc.mode === "ventana") { /* FABRICA_4: the media window itself is drawn by E.media on the root overlay (outside the camera) */ }
+    else if (!root.MODES || !root.MODES[sc.mode]) E.missing.push("modo " + sc.mode);
     else root.MODES[sc.mode](svg, sc, { tl: tl, T: T, C: C, camL: !!cam && cam.pos !== "right", camR: !!cam && cam.pos === "right" });
     if (cam) cameo(stage, sc, cam);
     E.shots.push({ t: T(sc.a), r: null });          // wide framing; the camera planner adds its slow push-in drift on holds > CAM.holdMax
@@ -397,7 +400,53 @@
     });
     E.moves = moves;
   };
-  E.build = function (SCENES) { SCENES.forEach(E.scene); E.camera(); root.__filmMissing = E.missing; };
+  // ---------- FABRICA_4: floating media windows (photo / muted clip) on a root overlay, outside the camera (film2d/media_plan.js) ----------
+  // The <video> tags are written statically by build.py (id = plan key); here they are only positioned inside their window's slot.
+  // Before the clip starts the slot shows its first frame, after it ends its last frame. Photos get a slow push (Ken Burns).
+  function mediaWin(o, x, y, mw, mh) {
+    var POP = root.MEDIA_PLAN.POP, md = o.md, a = T(o.t0), b = T(o.t1), fw = mw + 2 * POP.pad, fh = mh + POP.bar + POP.pad;
+    var fr = document.createElement("div"); fr.className = "ig-pop " + o.kind; fr.dataset.key = o.key;
+    fr.style.cssText = "left:" + x.toFixed(1) + "px;top:" + y.toFixed(1) + "px;width:" + fw.toFixed(1) + "px;height:" + fh.toFixed(1) + "px";
+    var bar = document.createElement("div"); bar.className = "ig-pop-bar"; bar.innerHTML = "<i></i><i></i><i></i>";
+    if (o.m.cap) { var sp = document.createElement("span"); sp.textContent = o.m.cap; bar.appendChild(sp); }
+    var slot = document.createElement("div"); slot.className = "ig-pop-slot"; fr.appendChild(bar); fr.appendChild(slot);
+    var img = function (src) { var im = document.createElement("img"); im.src = src; im.alt = ""; im.decoding = "sync"; slot.appendChild(im); return im; };
+    document.getElementById("pops").appendChild(fr);
+    tl.fromTo(fr, { opacity: 0, y: 40, scale: 0.92 }, { opacity: 1, y: 0, scale: 1, duration: POP.inT, ease: "back.out(1.4)", immediateRender: false }, a);
+    tl.to(fr, { opacity: 0, y: 24, scale: 0.96, duration: POP.outT, ease: "power2.in" }, Math.max(a + POP.inT, b - POP.outT));
+    if (md.video) {
+      img(md.first); var last = img(md.last); last.style.opacity = 0;
+      var v = document.getElementById(o.key);
+      if (v && o.v0 != null) {
+        v.style.cssText = "left:" + (x + POP.pad).toFixed(1) + "px;top:" + (y + POP.bar).toFixed(1) + "px;width:" + mw.toFixed(1) + "px;height:" + mh.toFixed(1) + "px";
+        tl.set(last, { opacity: 1 }, T(o.v1));
+      } else if (o.v0 != null) E.missing.push("video " + o.key + " (" + o.m.src + "): falta en index.html, corre build.py");
+    } else {
+      var im = img(md.src); tl.fromTo(im, { scale: 1 }, { scale: 1.06, duration: Math.max(0.5, b - a), ease: "none", immediateRender: false }, a);
+    }
+    E.pops.push({ key: o.key, kind: o.kind, t0: a, t1: b });
+  }
+  E.pops = [];
+  E.media = function (SCENES) {
+    if (!root.MEDIA_PLAN) return;
+    var POP = root.MEDIA_PLAN.POP, r = scenesEl.getBoundingClientRect(), S = { x: r.left, y: r.top, w: r.width, h: r.height - 30 };
+    root.MEDIA_PLAN.plan(SCENES, root.MEDIA || {}, PA, PB).forEach(function (o) {
+      if (!o.md) { E.missing.push(o.m.src); return; }
+      var ar = o.md.w / o.md.h, sc = SCENES[+o.key.slice(1, o.key.indexOf("_"))], mw, mh, x, y;
+      if (o.kind === "ventana") {           // centred on the stage, clear of the cameo column
+        var side = sc.cameo ? 270 : 90;
+        mw = Math.min(S.w - 2 * side - 2 * POP.pad, (S.h - 60 - POP.bar - POP.pad) * ar); mh = mw / ar;
+        x = S.x + (S.w - mw - 2 * POP.pad) / 2; y = S.y + (S.h - mh - POP.bar - POP.pad) / 2;
+      } else {                              // corner pop
+        var pos = o.m.pos || "tr"; mw = o.m.w || POP.w; mh = mw / ar;
+        var fw = mw + 2 * POP.pad, fh = mh + POP.bar + POP.pad;
+        x = pos.charAt(1) === "l" ? S.x + POP.margin : S.x + S.w - POP.margin - fw;
+        y = pos.charAt(0) === "t" ? S.y + POP.margin : S.y + S.h - POP.margin - fh;
+      }
+      mediaWin(o, x, y, mw, mh);
+    });
+  };
+  E.build = function (SCENES) { SCENES.forEach(E.scene); E.media(SCENES); E.camera(); root.__filmMissing = E.missing; };
 
   E.captions = function (words, capsEl) { G.captions(tl, words, capsEl); };   // kinetic typography: keywords pop + glow green/orange
   root.FILM = E;

@@ -2,7 +2,10 @@
    python film2d/build.py [f1 f2 ...]   (times are real narration seconds: identity retime)
    MODES_V1 (FABRICA_3): also copies film2d/modes.js (graph / breakdown / maze scenes) into every part.
    ILUS_V1: 2D illustrations (PNG with alpha / SVG) from assets/ilustraciones/ (repo library) and projects/<p>/assets/ilustraciones/
-   (per-project override) are copied into each part, downscaled if huge (render RAM), and listed in ilus.js for the engine."""
+   (per-project override) are copied into each part, downscaled if huge (render RAM), and listed in ilus.js for the engine.
+   MEDIA_V1 (FABRICA_4): photos / muted clips from projects/<p>/assets/media/ named in spec.js (sc.mode "ventana" media, sc.pops) are copied
+   into each part (photos downscaled to 1280 px, clips re-encoded H.264 960 px wide without audio + first / last frame JPG), listed in media.js,
+   and every clip occurrence gets a static <video> tag at the composition root (timing from film2d/media_plan.js, evaluated with node)."""
 import json, re, shutil, struct, subprocess, sys
 from pathlib import Path
 
@@ -48,11 +51,49 @@ for d in (REPO / "assets/ilustraciones", PROJ / "assets/ilustraciones"):        
         if f.suffix.lower() in (".png", ".svg"): lib[f.stem] = f
 used = set(re.findall(r'"([A-Za-z0-9_\-]+)"', (H / "spec.js").read_text(encoding="utf-8"))) & set(lib)
 
+# ---- MEDIA_V1: photos and clips for the floating media windows ----
+MED_DIR = PROJ / "assets/media"; MED_MAX = 1280
+med = {f.stem: f for f in sorted(MED_DIR.glob("*")) if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp", ".mp4")} if MED_DIR.exists() else {}
+med_used = set(re.findall(r'"([A-Za-z0-9_\-]+)"', (H / "spec.js").read_text(encoding="utf-8"))) & set(med)
+def probe(f):
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration", "-of", "json", str(f)], capture_output=True, text=True)
+    j = json.loads(r.stdout); st = j["streams"][0]; return int(st["width"]), int(st["height"]), float(j.get("format", {}).get("duration") or 0)
+def ff(*a): subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", *map(str, a)], check=True)
+def media_part(d):
+    md, ad = {}, d / "assets/media"
+    if ad.exists(): shutil.rmtree(ad)
+    for nm in sorted(med_used):
+        f = med[nm]; ad.mkdir(parents=True, exist_ok=True); w, h, dur = probe(f)
+        if f.suffix.lower() == ".mp4":
+            k = min(1.0, 960 / w); w2, h2 = 2 * round(w * k / 2), 2 * round(h * k / 2); dst = ad / f"{nm}.mp4"
+            ff("-i", f, "-an", "-vf", f"scale={w2}:{h2}:flags=lanczos,fps=30", "-c:v", "libx264", "-preset", "medium", "-crf", "21", "-pix_fmt", "yuv420p", "-g", "15", "-movflags", "+faststart", dst)
+            w, h, dur = probe(dst)
+            ff("-i", dst, "-frames:v", "1", "-q:v", "3", ad / f"{nm}_first.jpg")
+            ff("-sseof", "-0.08", "-i", dst, "-frames:v", "1", "-update", "1", "-q:v", "3", ad / f"{nm}_last.jpg")
+            md[nm] = {"src": f"assets/media/{nm}.mp4", "w": w, "h": h, "video": True, "dur": round(dur, 3), "first": f"assets/media/{nm}_first.jpg", "last": f"assets/media/{nm}_last.jpg"}
+        else:
+            k = min(1.0, MED_MAX / max(w, h)); w2, h2 = round(w * k), round(h * k); dst = ad / f"{nm}.jpg"
+            ff("-i", f, "-vf", f"scale={w2}:{h2}:flags=lanczos", "-q:v", "3", dst)
+            md[nm] = {"src": f"assets/media/{nm}.jpg", "w": w2, "h": h2, "video": False}
+    (d / "media.js").write_text("window.MEDIA=" + json.dumps(md, ensure_ascii=False) + ";", encoding="utf-8")
+    return md
+PLAN_JS = r"""global.window=global;window.KIT={C:{grey:'#9aa',orange:'#f80',red:'#f55',green:'#3d9',faint:'#555',cold:'#7cf',ink:'#fff'}};
+const fs=require('fs');const a=JSON.parse(fs.readFileSync(0,'utf8'));window.SENT=a.sent;window.MEDIA=a.media;require(a.spec);require(a.plan);
+process.stdout.write(JSON.stringify(window.MEDIA_PLAN.plan(window.SCENES,window.MEDIA,a.a,a.b).filter(o=>o.v0!=null).map(o=>({key:o.key,src:o.md.src,v0:o.v0,v1:o.v1}))));"""
+def videos_html(md, a, b):
+    if not any(m.get("video") for m in md.values()): return ""
+    arg = {"sent": [[round(s["start"], 3), round(s["end"], 3)] for s in SENT], "media": md, "spec": str(H / "spec.js"), "plan": str(H / "media_plan.js"), "a": a, "b": b}
+    r = subprocess.run(["node", "-e", PLAN_JS], input=json.dumps(arg), capture_output=True, text=True, encoding="utf-8")
+    if r.returncode: sys.exit("media_plan.js fallo: " + r.stderr)
+    tags = [f'<video id="{v["key"]}" class="ig-vid" src="{v["src"]}" muted playsinline preload="auto" data-start="{v["v0"] - a:.3f}" data-duration="{v["v1"] - v["v0"]:.3f}" data-media-start="0" data-track-index="{3 + i}"></video>'
+            for i, v in enumerate(json.loads(r.stdout))]
+    return "\n      ".join(tags)
+
 tpl = (H / "template.tpl").read_text(encoding="utf-8")
 for name in (sys.argv[1:] or list(PARTS)):
     a, b = PARTS[name]; d = HF / name; (d / "assets").mkdir(parents=True, exist_ok=True)
     for f in ["ink-theater.js", "ink-pose.js", "ink-grid.js"]: shutil.copy(IT / f, d / f)
-    for f in ["props.js", "kitshim.js", "widgets.js", "modes.js", "engine.js", "spec.js", "gsap.min.js"]: shutil.copy(H / f, d / f)
+    for f in ["props.js", "kitshim.js", "widgets.js", "modes.js", "media_plan.js", "engine.js", "spec.js", "gsap.min.js"]: shutil.copy(H / f, d / f)
     shutil.copy(IT / "assets/patrickhand.ttf", d / "assets/patrickhand.ttf"); shutil.copy(IT / "assets/OFL.txt", d / "assets/OFL.txt")
     ilus, ad = {}, d / "assets/ilus"
     if ad.exists(): shutil.rmtree(ad)
@@ -67,6 +108,7 @@ for name in (sys.argv[1:] or list(PARTS)):
     (d / "sent.js").write_text("window.SENT=" + json.dumps([[round(s["start"], 3), round(s["end"], 3)] for s in SENT]) + ";", encoding="utf-8")
     w = [dict(x, startMs=int(x["startMs"] - a * 1000), endMs=int(x["endMs"] - a * 1000)) for x in words if a * 1000 - 20 <= x["startMs"] <= b * 1000 + 20]
     data = {"a": a, "b": b, "anchors": an, "words": w}
-    html = tpl.replace("/*__GRIDCSS__*/", grid_css).replace("__DUR__", f"{b - a:.3f}").replace("__DATA__", json.dumps(data, ensure_ascii=False))
+    md = media_part(d)
+    html = tpl.replace("<!--__VIDEOS__-->", videos_html(md, a, b)).replace("/*__GRIDCSS__*/", grid_css).replace("__DUR__", f"{b - a:.3f}").replace("__DATA__", json.dumps(data, ensure_ascii=False))
     (d / "index.html").write_text(html, encoding="utf-8")
-    print(name, round(a, 2), "->", round(b, 2), "dur", round(b - a, 2), "s, words", len(w), "ilustraciones", len(ilus))
+    print(name, round(a, 2), "->", round(b, 2), "dur", round(b - a, 2), "s, words", len(w), "ilustraciones", len(ilus), "medios", len(md), "clips", html.count("<video "))

@@ -115,3 +115,28 @@ sc(S(35), S(36), "c", [[S(35), "facepalm"], [S(35) + 2.2, "stop"]], [], { exit: 
 - Nunca más de 2 escenas clásicas (personaje + ventana) seguidas; intercala un modo o una escena Stick-Action.
 - El gancho puede abrir con un Maze o un Graph (sin ventanas), y la sección SUSCRÍBETE sigue siendo una escena clásica con el sello.
 - Elige la pose por la tensión de la frase: dato que asusta, `shock`; error tonto, `facepalm`; advertencia, `stop`; alivio, `cheer`; duda, `think`.
+
+## FABRICA_4: ventanas flotantes con foto o clip (referencia visual)
+
+El motor (marca `FABRICA_4`, `film2d/media_plan.js`) pone fotos o clips mudos en una ventana flotante con barra y crédito. La ventana vive fuera de la cámara, encima de la escena. Los archivos van en `projects/<p>/assets/media/` (`.jpg`, `.png`, `.webp` o `.mp4`) y se nombran en el spec por su nombre sin extensión. `build.py` los reduce, recodifica los clips sin audio y escribe las etiquetas `<video>` en la raíz de la composición.
+
+### Modo Ventana: foto o clip a pantalla media, con cameo
+```js
+sc(S(10), S(11), "g", [], [], { mode: "ventana", cameo: { pos: "right", poses: [[S(10), "think"], [S(10) + 1.8, "worry"]] },
+  media: [{ src: "gta_calle", cap: "Tráiler oficial · Rockstar Games", t: S(10) }] });
+```
+- `media`: 1 a 3 medios; cada uno se queda hasta el `t` del siguiente. Todos llevan `cap` con la fuente o el crédito (`chk_items` lo exige).
+- Una escena Ventana dura 1 o 2 frases. Un clip dura de 2 a 4 s; si la escena es más larga, se queda el último cuadro.
+- Cuenta como un formato más en la regla de alternancia.
+
+### Pop: ventana pequeña en una esquina de cualquier escena
+```js
+{ pops: [{ src: "buffett", cap: "Foto: Wikimedia Commons (CC BY 2.0)", t: S(7) + 0.6, d: 2.8, pos: "tr", w: 520 }] }
+```
+- `pos` puede ser `tl`, `tr`, `bl` o `br`; `d` va de 1.5 a 4.5 s y debe terminar dentro de la escena. No se usa en Stick-Action.
+- `audit_dyn` falla si el pop tapa al personaje, el texto gigante, un elemento visible o los subtítulos (`POP_OVER_*`): ponlo en la esquina libre o en una escena con poco contenido.
+
+### De dónde salen las imágenes
+- Cosas y lugares: Pexels, Pixabay o Unsplash (licencia libre).
+- Personas reales: Wikimedia Commons con su licencia en `cap` y en la descripción. Nunca fotos de personas reales hechas con IA.
+- Videojuegos, películas o marcas: solo clips cortos (2 a 4 s) del tráiler oficial, sin audio, dentro de la ventana y con crédito; nunca la música del tráiler (dispara Content ID). Agrega en la descripción la nota de que el material es de su dueño y se usa como comentario.

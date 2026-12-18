@@ -1,6 +1,7 @@
 // Comprueba que cada item de spec.js aparece dentro de su escena: a <= t <= b - 0.5 (usa los tiempos reales de sent.js).
 // CHK_V2 (FABRICA_3): tambien revisa los tiempos de los modos (graph pts, breakdown parts/total, maze beats, t0), las poses del cameo,
 // que el modo exista, y que una escena con entrada + salida caminando dure lo suficiente.
+// CHK_V3 (FABRICA_4): modo "ventana" (media 1 a 3, con fuente) y ventanas emergentes sc.pops (dentro de la escena, 1.5 a 4.5 s, sin Stick-Action).
 // Stick-Action (layout "c"): siempre con texto gigante punch (1 a 3 palabras o una cifra) y como maximo 2 frases de transicion.
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const dir = process.argv[2] || "f1", ctx = { window: {} }; ctx.window = ctx;
@@ -8,7 +9,7 @@ vm.createContext(ctx);
 vm.runInContext("var KIT={C:{grey:1,orange:1,red:1,green:1,faint:1,cold:1}};", ctx);
 vm.runInContext(fs.readFileSync(path.join(dir, "sent.js"), "utf8"), ctx);
 vm.runInContext(fs.readFileSync(path.join(dir, "spec.js"), "utf8"), ctx);
-const MODOS = ["graph", "breakdown", "maze", "stick"];
+const MODOS = ["graph", "breakdown", "maze", "stick", "ventana"];
 let bad = 0, n = 0;
 const fuera = (s, i, lbl, t) => { n++; if (t == null) return; if (t < s.a - 0.05 || t > s.b - 0.5) { bad++; console.log(`escena ${i} [${s.a.toFixed(1)}-${s.b.toFixed(1)}] "${lbl}" aparece en t=${(+t).toFixed(1)}`); } };
 const flat = (rows) => { const o = []; (rows || []).forEach((r) => r.forEach((it) => { if (it.row || it.col) o.push(...flat([it.row || it.col])); else o.push(it); })); return o; };
@@ -32,6 +33,18 @@ ctx.SCENES.forEach((s, i) => {
     const frases = ctx.SENT.filter((x) => x[0] >= s.a - 0.05 && x[0] < s.b - 0.05).length;
     if (frases > 2) { bad++; console.log(`escena ${i}: Stick-Action dura ${frases} frases (maximo 2 frases cortas de transicion)`); }
   }
+  if (s.mode === "ventana") {
+    const L = [].concat(s.media || []);
+    if (L.length < 1 || L.length > 3) { bad++; console.log(`escena ${i}: ventana necesita 1 a 3 medios (tiene ${L.length})`); }
+    L.forEach((m, k) => { if (!m.src) { bad++; console.log(`escena ${i}: ventana medio ${k + 1} sin src`); } if (!m.cap) { bad++; console.log(`escena ${i}: ventana "${m.src}" sin cap (fuente / credito)`); } if (k) fuera(s, i, "ventana " + m.src, m.t); });
+  }
+  (s.pops || []).forEach((p) => {
+    const d = p.d || 2.8; fuera(s, i, "pop " + p.src, p.t);
+    if (!p.src || !p.cap) { bad++; console.log(`escena ${i}: pop sin src o sin cap (fuente / credito)`); }
+    if (p.t + d > s.b - 0.2) { bad++; console.log(`escena ${i}: pop "${p.src}" termina despues de la escena`); }
+    if (d < 1.5 || d > 4.5) { bad++; console.log(`escena ${i}: pop "${p.src}" dura ${d} s (1.5 a 4.5)`); }
+    if (s.L === "c" || s.punch) { bad++; console.log(`escena ${i}: no se pone pop en Stick-Action (taparia el texto gigante)`); }
+  });
   if (s.enter) (s.poses || []).slice(1).forEach((p) => { if (p[0] < s.a + 1.2) { bad++; console.log(`escena ${i}: pose "${p[1]}" antes de terminar la entrada caminando`); } });
 });
 console.log(dir, "items", n, "fuera de escena", bad);

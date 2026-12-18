@@ -80,10 +80,15 @@ def eventos(scenes, sin_pop):
                 ev.append(("click", float(p[3]), f"parte 0{k + 1} {p[0]}"))
             if sc.get("total"):
                 ev.append(("click", float(sc["total"][3]), "total"))
+        elif modo == "ventana":                # FABRICA_4: ventana flotante con foto o clip
+            for k, m in enumerate(sc.get("media") or []):
+                ev.append(("swish", float(m.get("t", sc["a"])), f"ventana {m.get('src')}"))
         elif modo == "maze":
             ev.append(("pop", float(sc.get("t0", sc["a"] + 0.3)), f"trampa {sc.get('kind', 'maze')}"))
             for b in sc.get("beats") or []:
                 ev.append(("click", float(b[0]), str(b[1])))
+        for p in sc.get("pops") or []:
+            ev.append(("pop", float(p["t"]), f"pop {p.get('src')}"))
         for it in list(items(sc.get("g"))) + list(items(sc.get("g2"))):
             t = it.get("t", sc["a"])
             if t is None: continue
