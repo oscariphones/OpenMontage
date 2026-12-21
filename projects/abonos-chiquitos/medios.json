@@ -1,0 +1,5 @@
+{"medios": [
+  {"nombre": "gancho_tienda", "tipo": "foto", "busca": ["television living room", "tv living room"], "fuentes": ["pixabay", "wikimedia"]},
+  {"nombre": "vendedor_tienda", "tipo": "clip", "busca": ["shopping mall walking people", "mall shoppers"], "dur": 3.5},
+  {"nombre": "contrato_firma", "tipo": "foto", "busca": ["signing contract", "contract document pen"], "fuentes": ["pixabay", "wikimedia"]}
+]}

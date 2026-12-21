@@ -1,0 +1,39 @@
+{
+ "medios": [
+  {
+   "nombre": "gancho_dinero",
+   "tipo": "clip",
+   "busca": [
+    "counting money cash hands",
+    "counting money",
+    "cash money"
+   ],
+   "dur": 3.5
+  },
+  {
+   "nombre": "billetes_pesos",
+   "tipo": "foto",
+   "busca": [
+    "mexican pesos",
+    "mexican peso bills",
+    "money bills"
+   ],
+   "fuentes": [
+    "pixabay",
+    "wikimedia"
+   ]
+  },
+  {
+   "nombre": "compras_navidad",
+   "tipo": "foto",
+   "busca": [
+    "christmas gifts shopping",
+    "shopping bags"
+   ],
+   "fuentes": [
+    "pixabay",
+    "wikimedia"
+   ]
+  }
+ ]
+}

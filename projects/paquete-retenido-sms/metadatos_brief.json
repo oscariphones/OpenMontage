@@ -1,0 +1,31 @@
+{
+  "tema": "El fraude del paquete retenido en México: SMS o WhatsApp falsos de paquetería que piden pagar unos $30 de reenvío o aduana, la página falsa que roba los datos de la tarjeta, el código de verificación que es la llave de tu tarjeta, la variante por llamada, por qué funciona en diciembre, cómo detectarlo y qué hacer si ya caíste",
+  "titulos": [
+    "Tu Paquete Está Retenido: El Mensaje De $30 Que Te Vacía La Tarjeta",
+    "¿Te Llegó Este SMS De Paquetería? No Lo Abras",
+    "Pagaste $30 Por Tu Envío… Y Te Robaron Miles"
+  ],
+  "titulo_elegido": 0,
+  "descripcion": "Te llega un mensaje: tu paquete no pudo ser entregado, paga treinta pesos para reenviarlo. Parece poquito, pero ese pago chiquito es la puerta para vaciarte la tarjeta. Te explico cómo funciona este fraude por dentro, por qué en diciembre cae más gente, cómo detectarlo en cinco segundos y qué hacer si ya pusiste tus datos.\n\nEn este video:\n- El mensaje falso\n- Paso 1: la página falsa\n- Paso 2: el código\n- La variante de la llamada\n- Por qué funciona\n- Cómo detectarlo\n- Si ya caíste\n\nContenido educativo, no asesoría financiera. Los montos son ilustrativos. Si fuiste víctima, llama a tu banco y presenta tu queja ante la CONDUSEF.\n\nComparte este video con alguien que esté esperando un paquete.",
+  "hashtags": ["#Fraude", "#Estafas", "#Condusef", "#Mexico", "#EducacionFinanciera"],
+  "etiquetas": ["fraude paquetería", "paquete retenido sms", "mensaje paquete no entregado", "estafa whatsapp paquete", "fraude código sms", "smishing", "estafas en méxico", "condusef fraude", "cómo detectar un fraude", "educación financiera", "finanzas personales"],
+  "capitulos": {
+    "GANCHO": "Paga $30 para reenviar",
+    "DE QUÉ VA ESTO": "De qué va esto",
+    "SUSCRÍBETE": "Suscríbete",
+    "EL MENSAJE": "El mensaje",
+    "PASO UNO: LA PÁGINA FALSA": "Paso 1: la página falsa",
+    "PASO DOS: EL CÓDIGO": "Paso 2: el código",
+    "LA VARIANTE DE LA LLAMADA": "La variante de la llamada",
+    "POR QUÉ FUNCIONA": "Por qué funciona",
+    "CÓMO DETECTARLO": "Cómo detectarlo",
+    "SI YA CAÍSTE": "Si ya caíste",
+    "CIERRE": "Compártelo"
+  },
+  "miniatura": {
+    "expresion": "asustado, con la boca abierta",
+    "postura": "mirando su celular mientras una caja de paquetería abierta deja salir una mano que roba una tarjeta",
+    "objeto": "una caja de paquetería con un signo de alerta",
+    "texto": ["PAQUETE", "RETENIDO", "= FRAUDE"]
+  }
+}

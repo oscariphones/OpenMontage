@@ -159,6 +159,20 @@ def wikimedia_video(q, K, dur):
     raise RuntimeError("sin resultados con licencia libre")
 
 
+def aplanar(src):
+    """Fotos con transparencia (PNG/WebP recortados): ffmpeg las pasa a JPG con manchas de color donde habia alfa.
+    Se aplanan sobre blanco con Pillow antes de convertir; si Pillow falla, se deja el archivo como estaba."""
+    try:
+        from PIL import Image
+        im = Image.open(src)
+        if im.mode in ("RGBA", "LA", "PA") or (im.mode == "P" and "transparency" in im.info):
+            im = im.convert("RGBA"); fondo = Image.new("RGB", im.size, (255, 255, 255)); fondo.paste(im, mask=im.getchannel("A"))
+            dst = src.with_name(src.name + "_plano.png"); fondo.save(dst); return dst
+    except Exception:
+        pass
+    return src
+
+
 FUENTES = {"wikimedia_video": wikimedia_video, "pexels": pexels, "unsplash": unsplash, "wikimedia": wikimedia, "pixabay": pixabay, "pexels_video": pexels_video, "pixabay_video": pixabay_video}
 
 
@@ -216,6 +230,7 @@ def conseguir(m, MED, K, tmp):
                 else:
                     url, cred = FUENTES[fu](q, K)
                     src = tmp / f"{nombre}_src"; bajar(url, src)
+                    src = aplanar(src)
                     ff("-i", src, "-vf", "scale='min(1600,iw)':-2:flags=lanczos", "-q:v", "3", MED / f"{nombre}.jpg")
                 cred["busqueda"] = q
                 return cred

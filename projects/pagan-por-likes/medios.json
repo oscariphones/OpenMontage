@@ -1,0 +1,5 @@
+{"medios": [
+  {"nombre": "gancho_likes", "tipo": "clip", "busca": ["scrolling social media on phone", "liking posts on smartphone", "using smartphone"], "dur": 3.5},
+  {"nombre": "celular_chat", "tipo": "foto", "busca": ["smartphone messaging chat app", "person texting on smartphone"], "fuentes": ["pixabay", "wikimedia"]},
+  {"nombre": "transferencia", "tipo": "foto", "busca": ["mobile payment smartphone", "online banking smartphone"], "fuentes": ["pixabay", "wikimedia"]}
+]}

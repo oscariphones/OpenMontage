@@ -1,0 +1,38 @@
+{
+ "medios": [
+  {
+   "nombre": "gancho_celular",
+   "tipo": "clip",
+   "busca": [
+    "woman reading text message on phone",
+    "reading smartphone message",
+    "using smartphone"
+   ],
+   "dur": 3.5
+  },
+  {
+   "nombre": "repartidor",
+   "tipo": "foto",
+   "busca": [
+    "package delivery door",
+    "courier package"
+   ],
+   "fuentes": [
+    "pixabay",
+    "wikimedia"
+   ]
+  },
+  {
+   "nombre": "celular_mensaje",
+   "tipo": "foto",
+   "busca": [
+    "smartphone notification message hand",
+    "holding smartphone text message"
+   ],
+   "fuentes": [
+    "pixabay",
+    "wikimedia"
+   ]
+  }
+ ]
+}
